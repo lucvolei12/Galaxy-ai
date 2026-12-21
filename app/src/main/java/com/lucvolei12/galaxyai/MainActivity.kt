@@ -313,14 +313,16 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
 
             if (result.useModel && loadedModel != null) {
                 val model = loadedModel
-                val conversation = messages.takeLast(12).joinToString("\n") { item ->
-                    if (item.fromUser) "Usuário: ${item.text}" else "Assistente: ${item.text}"
-                } + "\nAssistente:"
+                val recentHistory = messages.dropLast(1).takeLast(6).joinToString("\n") { item ->
+                    val role = if (item.fromUser) "Usuário" else "Assistente"
+                    "$role: ${item.text.take(250)}"
+                }
                 val memoryContext = memories.take(20).joinToString("; ")
                 val systemPrompt =
                     "Você é o Galaxy AI, um assistente pessoal útil e educado. " +
                     "Responda sempre em português do Brasil, com clareza e sem inventar ações que não executou. " +
                     "Prefira respostas curtas. " +
+                    if (recentHistory.isNotBlank()) "Histórico recente da conversa:\\n$recentHistory\\n" else "" +
                     if (memoryContext.isNotBlank()) "Memórias que o usuário pediu para guardar: $memoryContext" else ""
                 isGenerating = true
                 persistMessages()
@@ -328,7 +330,7 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
                     try {
                         val answer = Llama.complete(
                             model = model!!,
-                            prompt = conversation,
+                            prompt = text,
                             systemPrompt = systemPrompt,
                             maxTokens = 180
                         ).text.trim()
@@ -567,7 +569,10 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
                                 if (loadedModel != null || modelFile.exists()) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         if (loadedModel != null) {
-                                            TextButton(onClick = { unloadModel() }) {
+                                            TextButton(
+                                                enabled = !isLoadingModel && !isGenerating,
+                                                onClick = { unloadModel() }
+                                            ) {
                                                 Text("Descarregar da RAM")
                                             }
                                         } else {
@@ -578,7 +583,10 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
                                                 Text("Carregar modelo salvo")
                                             }
                                         }
-                                        TextButton(onClick = { showRemoveModelDialog = true }) {
+                                        TextButton(
+                                            enabled = !isLoadingModel && !isGenerating,
+                                            onClick = { showRemoveModelDialog = true }
+                                        ) {
                                             Text("Remover modelo")
                                         }
                                     }
