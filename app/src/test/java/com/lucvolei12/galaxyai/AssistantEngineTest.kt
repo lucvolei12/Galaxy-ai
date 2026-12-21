@@ -90,4 +90,17 @@ class AssistantEngineTest {
         assertTrue(result.clearMemories)
         assertFalse(result.text.isBlank())
     }
+
+    @Test
+    fun unknownQuestionIsRoutedToLocalLanguageModel() {
+        val result = AssistantEngine.reply("Me explique como funciona a gravidade")
+        assertTrue(result.useModel)
+    }
+
+    @Test
+    fun helpCommandListsLocalFeatures() {
+        val result = AssistantEngine.reply("ajuda")
+        assertTrue(result.text.contains("memórias"))
+        assertFalse(result.useModel)
+    }
 }
