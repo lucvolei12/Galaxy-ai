@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -134,6 +135,7 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
         }
     }
 
+    val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
     var readAloud by remember { mutableStateOf(false) }
     var loadedModel by remember { mutableStateOf<LlamaModel?>(null) }
@@ -294,6 +296,11 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
             loadedModel?.let { Llama.releaseModel(it) }
             loadedModel = null
         }
+    }
+
+    LaunchedEffect(messages.size, isGenerating, isLoadingModel) {
+        val lastIndex = listState.layoutInfo.totalItemsCount - 1
+        if (lastIndex >= 0) listState.animateScrollToItem(lastIndex)
     }
 
     val sendMessage: (String) -> Unit = { raw ->
@@ -527,6 +534,7 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
                     .padding(innerPadding)
             ) {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
                     contentPadding = PaddingValues(vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
