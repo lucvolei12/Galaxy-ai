@@ -12,7 +12,8 @@ data class AssistantResult(
     val integerExtras: Map<String, Int> = emptyMap(),
     val stringExtras: Map<String, String> = emptyMap(),
     val memoryToSave: String? = null,
-    val clearMemories: Boolean = false
+    val clearMemories: Boolean = false,
+    val useModel: Boolean = false
 )
 
 /**
@@ -237,9 +238,8 @@ object AssistantEngine {
         }
 
         return AssistantResult(
-            "Ainda não tenho um modelo de IA generativa instalado. Por enquanto consigo conversar por comandos básicos, " +
-                "fazer contas, informar hora e data, guardar memórias e abrir aplicativos, configurações, alarmes, temporizadores, " +
-                "discador e mensagens para você confirmar."
+            text = "Ainda não tenho um modelo de IA generativa instalado. Importe um modelo GGUF para ativar a conversa com IA local.",
+            useModel = true
         )
     }
 }
