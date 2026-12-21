@@ -51,6 +51,16 @@ object AssistantEngine {
             return AssistantResult("Olá! Sou o Galaxy AI, seu assistente local. Como posso ajudar?")
         }
 
+        if (normalized == "ajuda" || normalized.contains("o que posso fazer") ||
+            normalized.contains("quais comandos")
+        ) {
+            return AssistantResult(
+                "Posso informar hora e data, fazer contas, guardar e apagar memórias, abrir apps e configurações, " +
+                    "preparar alarmes e temporizadores, abrir o discador e preparar SMS para você confirmar. " +
+                    "Com um modelo GGUF carregado, também respondo perguntas com IA local."
+            )
+        }
+
         if (normalized.contains("o que você lembra") || normalized.contains("o que voce lembra") ||
             normalized == "minhas memórias" || normalized == "minhas memorias"
         ) {
