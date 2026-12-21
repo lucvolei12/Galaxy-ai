@@ -376,6 +376,25 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
         }
     }
 
+    if (showRemoveModelDialog) {
+        AlertDialog(
+            onDismissRequest = { showRemoveModelDialog = false },
+            title = { Text("Remover modelo?") },
+            text = {
+                Text("O arquivo GGUF será apagado do armazenamento privado. Para usar a IA local novamente, será necessário baixá-lo e importá-lo outra vez.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRemoveModelDialog = false
+                    removeModelFile()
+                }) { Text("Remover") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoveModelDialog = false }) { Text("Cancelar") }
+            }
+        )
+    }
+
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Color(0xFFB7AAFF),
@@ -526,8 +545,18 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
                                         onClick = { modelPicker.launch(arrayOf("*/*")) }
                                     ) { Text("Importar GGUF") }
                                 }
+                                if (loadedModel != null) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = { unloadModel() }) {
+                                            Text("Descarregar da RAM")
+                                        }
+                                        TextButton(onClick = { showRemoveModelDialog = true }) {
+                                            Text("Remover modelo")
+                                        }
+                                    }
+                                }
                                 Text(
-                                    "Modelo recomendado: Qwen2.5 0.5B Instruct Q4_K_M (~491 MB). Baixe o arquivo GGUF, depois importe aqui.",
+                                    "Modelo recomendado: Qwen2.5 0.5B Instruct Q4_K_M (~491 MB). O botão Baixar modelo baixa o GGUF; depois importe o arquivo aqui.",
                                     color = Color(0xFFB5BCD5),
                                     fontSize = 11.sp,
                                     lineHeight = 15.sp
