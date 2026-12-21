@@ -23,6 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -99,7 +100,14 @@ private fun GalaxyAiScreen() {
         }
     }
 
-    MaterialTheme {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Color(0xFFB7AAFF),
+            secondary = Color(0xFF8E82E8),
+            background = Color(0xFF0C1020),
+            surface = Color(0xFF17152D)
+        )
+    ) {
         Scaffold(
             containerColor = Color(0xFF0C1020),
             topBar = {
