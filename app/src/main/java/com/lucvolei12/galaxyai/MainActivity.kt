@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -139,6 +140,28 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
     var modelStatus by remember { mutableStateOf("IA local: nenhum modelo carregado") }
     var isLoadingModel by remember { mutableStateOf(false) }
     var isGenerating by remember { mutableStateOf(false) }
+    var showRemoveModelDialog by remember { mutableStateOf(false) }
+
+    fun unloadModel() {
+        val activeModel = loadedModel ?: return
+        scope.launch {
+            withContext(Dispatchers.IO) { Llama.releaseModel(activeModel) }
+            loadedModel = null
+            modelStatus = "Modelo descarregado da memória • arquivo preservado"
+        }
+    }
+
+    fun removeModelFile() {
+        val activeModel = loadedModel
+        loadedModel = null
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                activeModel?.let { Llama.releaseModel(it) }
+                if (modelFile.exists()) modelFile.delete()
+            }
+            modelStatus = "Modelo removido • importe um GGUF para usar a IA local"
+        }
+    }
 
     fun persistMessages() {
         val history = JSONArray()
@@ -488,7 +511,7 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
                                                 context.startActivity(
                                                     Intent(
                                                         Intent.ACTION_VIEW,
-                                                        Uri.parse("https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF")
+                                                        Uri.parse("https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/872f8a96064a1242ac3a3359cad77c3042548405/qwen2.5-0.5b-instruct-q4_k_m.gguf?download=true")
                                                     )
                                                 )
                                             } catch (_: Exception) {
