@@ -22,15 +22,15 @@ data class AssistantResult(
  */
 object AssistantEngine {
     private val mathPattern =
-        Regex("""(-?\\d+(?:[.,]\\d+)?)\\s*([+\\-x×*/])\\s*(-?\\d+(?:[.,]\\d+)?)""")
+        Regex("""(-?\d+(?:[.,]\d+)?)\s*([+\-x×*/])\s*(-?\d+(?:[.,]\d+)?)""")
     private val alarmPattern =
-        Regex("""(?:definir|criar|colocar|programar)?\\s*alarme(?:\\s+para)?\\s+(\\d{1,2}):(\\d{2})""")
+        Regex("""(?:definir|criar|colocar|programar)?\s*alarme(?:\s+para)?\s+(\d{1,2}):(\d{2})""")
     private val timerPattern =
-        Regex("""(?:temporizador|timer)(?:\\s+de)?\\s+(\\d+)\\s*(segundos?|minutos?|horas?)""")
+        Regex("""(?:temporizador|timer)(?:\s+de)?\s+(\d+)\s*(segundos?|minutos?|horas?)""")
     private val smsPattern =
-        Regex("""(?:enviar|mandar)\\s+(?:uma\\s+)?mensagem\\s+para\\s+([+\\d][\\d\\s().-]{7,})\\s+(?:dizendo|com\\s+texto)\\s+(.+)""")
+        Regex("""(?:enviar|mandar)\s+(?:uma\s+)?mensagem\s+para\s+([+\d][\d\s().-]{7,})\s+(?:dizendo|com\s+texto)\s+(.+)""")
     private val callPattern =
-        Regex("""(?:ligar|telefone|chamar)\\s+(?:para\\s+)?([+\\d][\\d\\s().-]{7,})""")
+        Regex("""(?:ligar|telefone|chamar)\s+(?:para\s+)?([+\d][\d\s().-]{7,})""")
 
     fun reply(
         input: String,
@@ -58,8 +58,8 @@ object AssistantEngine {
             val answer = if (saved.isEmpty()) {
                 "Ainda não guardei nenhuma memória."
             } else {
-                "Estas são as coisas que você me pediu para lembrar:\\n" +
-                    saved.take(20).joinToString("\\n") { "• $it" }
+                "Estas são as coisas que você me pediu para lembrar:\n" +
+                    saved.take(20).joinToString("\n") { "• $it" }
             }
             return AssistantResult(answer)
         }
