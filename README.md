@@ -53,3 +53,14 @@ Também existe uma automação do GitHub Actions que compila o APK de depuraçã
 ## Licença
 
 Este projeto é distribuído sob a licença MIT. Consulte [LICENSE](LICENSE).
+
+
+## Baixar o APK gerado
+
+1. Abra a aba **Actions** deste repositório.
+2. Entre na execução mais recente de **Android CI**.
+3. Aguarde os testes e a compilação terminarem com sucesso.
+4. Na seção **Artifacts**, baixe **GalaxyAI-debug-apk**.
+5. Extraia o ZIP e instale o arquivo APK em um aparelho de teste.
+
+O APK de depuração é destinado a testes. Ele não é uma versão assinada para publicação na Play Store.
