@@ -318,12 +318,20 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
                     "$role: ${item.text.take(250)}"
                 }
                 val memoryContext = memories.take(20).joinToString("; ")
+                val historyPrompt = if (recentHistory.isNotBlank()) {
+                    "Histórico recente da conversa:\n$recentHistory\n"
+                } else {
+                    ""
+                }
+                val memoryPrompt = if (memoryContext.isNotBlank()) {
+                    "Memórias que o usuário pediu para guardar: $memoryContext"
+                } else {
+                    ""
+                }
                 val systemPrompt =
                     "Você é o Galaxy AI, um assistente pessoal útil e educado. " +
                     "Responda sempre em português do Brasil, com clareza e sem inventar ações que não executou. " +
-                    "Prefira respostas curtas. " +
-                    if (recentHistory.isNotBlank()) "Histórico recente da conversa:\\n$recentHistory\\n" else "" +
-                    if (memoryContext.isNotBlank()) "Memórias que o usuário pediu para guardar: $memoryContext" else ""
+                    "Prefira respostas curtas. " + historyPrompt + memoryPrompt
                 isGenerating = true
                 persistMessages()
                 scope.launch {
