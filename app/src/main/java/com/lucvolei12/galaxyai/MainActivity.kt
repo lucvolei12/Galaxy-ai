@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
@@ -30,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -41,10 +43,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,8 +60,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.ffmpegkit.llama.Llama
+import dev.ffmpegkit.llama.LlamaConfig
+import dev.ffmpegkit.llama.LlamaModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -72,9 +84,7 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            GalaxyAiScreen(
-                onSpeak = { speak(it) }
-            )
+            GalaxyAiScreen(onSpeak = { speak(it) })
         }
     }
 
@@ -96,9 +106,11 @@ private data class ChatMessage(val text: String, val fromUser: Boolean)
 @Composable
 private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val preferences = remember {
         context.getSharedPreferences("galaxy_ai_private", Context.MODE_PRIVATE)
     }
+    val modelFile = remember { File(context.filesDir, "models/assistant.gguf") }
 
     val messages = remember {
         mutableStateListOf<ChatMessage>().apply {
@@ -109,9 +121,7 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
                 for (index in 0 until stored.length()) {
                     val item = stored.optJSONObject(index) ?: continue
                     val text = item.optString("text")
-                    if (text.isNotBlank()) {
-                        add(ChatMessage(text, item.optBoolean("fromUser")))
-                    }
+                    if (text.isNotBlank()) add(ChatMessage(text, item.optBoolean("fromUser")))
                 }
             }
         }
@@ -125,6 +135,10 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
 
     var draft by remember { mutableStateOf("") }
     var readAloud by remember { mutableStateOf(false) }
+    var loadedModel by remember { mutableStateOf<LlamaModel?>(null) }
+    var modelStatus by remember { mutableStateOf("IA local: nenhum modelo carregado") }
+    var isLoadingModel by remember { mutableStateOf(false) }
+    var isGenerating by remember { mutableStateOf(false) }
 
     fun persistMessages() {
         val history = JSONArray()
@@ -142,9 +156,107 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
         preferences.edit().putStringSet("memories", memories.toSet()).apply()
     }
 
+    fun displayName(uri: Uri): String? {
+        return runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))
+                    } else null
+                }
+        }.getOrNull()
+    }
+
+    fun importAndLoadModel(uri: Uri) {
+        val name = displayName(uri).orEmpty()
+        if (!name.endsWith(".gguf", ignoreCase = true)) {
+            messages.add(ChatMessage("Selecione um arquivo de modelo com extensão .gguf.", false))
+            persistMessages()
+            return
+        }
+
+        scope.launch {
+            isLoadingModel = true
+            modelStatus = "Copiando o modelo para o armazenamento privado..."
+            try {
+                val directory = File(context.filesDir, "models")
+                if (!directory.exists() && !directory.mkdirs()) {
+                    error("Não foi possível criar a pasta privada do modelo.")
+                }
+                val temporaryFile = File(directory, "assistant.incoming")
+                withContext(Dispatchers.IO) {
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: error("Não foi possível abrir o arquivo selecionado.")
+                    input.use { source ->
+                        temporaryFile.outputStream().use { target -> source.copyTo(target) }
+                    }
+                }
+
+                loadedModel?.let { previous ->
+                    withContext(Dispatchers.IO) { Llama.releaseModel(previous) }
+                    loadedModel = null
+                }
+                if (modelFile.exists() && !modelFile.delete()) {
+                    error("Não foi possível substituir o modelo anterior.")
+                }
+                if (!temporaryFile.renameTo(modelFile)) {
+                    temporaryFile.copyTo(modelFile, overwrite = true)
+                    temporaryFile.delete()
+                }
+
+                modelStatus = "Carregando IA local... isso pode levar um pouco."
+                val model = Llama.loadModel(
+                    modelPath = modelFile.absolutePath,
+                    config = LlamaConfig(contextSize = 2048, threads = 3, gpuLayers = 0)
+                )
+                loadedModel = model
+                modelStatus = "IA local pronta • modelo carregado no aparelho"
+                messages.add(ChatMessage("Modelo de IA carregado! Agora posso responder perguntas sem internet.", false))
+                persistMessages()
+            } catch (error: Throwable) {
+                modelStatus = "Não foi possível carregar o modelo. Confira o arquivo e a memória livre."
+                messages.add(ChatMessage("Falha ao carregar a IA local: ${error.message ?: "erro desconhecido"}.", false))
+                persistMessages()
+            } finally {
+                isLoadingModel = false
+            }
+        }
+    }
+
+    val modelPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) importAndLoadModel(uri)
+    }
+
+    LaunchedEffect(Unit) {
+        if (modelFile.exists()) {
+            isLoadingModel = true
+            modelStatus = "Encontrado modelo salvo • carregando..."
+            try {
+                loadedModel = Llama.loadModel(
+                    modelPath = modelFile.absolutePath,
+                    config = LlamaConfig(contextSize = 2048, threads = 3, gpuLayers = 0)
+                )
+                modelStatus = "IA local pronta • modelo carregado no aparelho"
+            } catch (_: Throwable) {
+                modelStatus = "Modelo salvo não carregou • importe novamente ou libere memória"
+            } finally {
+                isLoadingModel = false
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            loadedModel?.let { Llama.releaseModel(it) }
+            loadedModel = null
+        }
+    }
+
     val sendMessage: (String) -> Unit = { raw ->
         val text = raw.trim()
-        if (text.isNotEmpty()) {
+        if (text.isNotEmpty() && !isGenerating && !isLoadingModel) {
             messages.add(ChatMessage(text, true))
             val result = AssistantEngine.reply(text, memories = memories.toSet())
 
@@ -157,10 +269,51 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
                 persistMemories()
             }
 
-            messages.add(ChatMessage(result.text, false))
-            persistMessages()
-
-            if (readAloud) onSpeak(result.text)
+            if (result.useModel && loadedModel != null) {
+                val model = loadedModel
+                val conversation = messages.takeLast(12).joinToString("\n") { item ->
+                    if (item.fromUser) "Usuário: ${item.text}" else "Assistente: ${item.text}"
+                } + "\nAssistente:"
+                val memoryContext = memories.take(20).joinToString("; ")
+                val systemPrompt =
+                    "Você é o Galaxy AI, um assistente pessoal útil e educado. " +
+                    "Responda sempre em português do Brasil, com clareza e sem inventar ações que não executou. " +
+                    "Prefira respostas curtas. " +
+                    if (memoryContext.isNotBlank()) "Memórias que o usuário pediu para guardar: $memoryContext" else ""
+                isGenerating = true
+                persistMessages()
+                scope.launch {
+                    try {
+                        val answer = Llama.complete(
+                            model = model!!,
+                            prompt = conversation,
+                            systemPrompt = systemPrompt,
+                            maxTokens = 180
+                        ).text.trim()
+                        messages.add(
+                            ChatMessage(
+                                answer.ifBlank { "Não consegui gerar uma resposta. Tente perguntar de outra forma." },
+                                false
+                            )
+                        )
+                        if (readAloud && answer.isNotBlank()) onSpeak(answer)
+                    } catch (error: Throwable) {
+                        messages.add(
+                            ChatMessage(
+                                "A IA local encontrou um erro: ${error.message ?: "falha na geração"}.",
+                                false
+                            )
+                        )
+                    } finally {
+                        isGenerating = false
+                        persistMessages()
+                    }
+                }
+            } else {
+                messages.add(ChatMessage(result.text, false))
+                persistMessages()
+                if (readAloud) onSpeak(result.text)
+            }
 
             try {
                 when {
@@ -177,9 +330,7 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
                         if (launchIntent != null) {
                             context.startActivity(launchIntent)
                         } else {
-                            messages.add(
-                                ChatMessage("Esse aplicativo não está instalado ou não pode ser aberto.", false)
-                            )
+                            messages.add(ChatMessage("Esse aplicativo não está instalado ou não pode ser aberto.", false))
                             persistMessages()
                         }
                     }
@@ -217,11 +368,7 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
                     title = {
                         Column {
                             Text("Galaxy AI", fontWeight = FontWeight.Bold, color = Color.White)
-                            Text(
-                                "Assistente local • versão inicial",
-                                fontSize = 11.sp,
-                                color = Color(0xFFC7C5E8)
-                            )
+                            Text("Assistente pessoal • offline", fontSize = 11.sp, color = Color(0xFFC7C5E8))
                         }
                     },
                     actions = {
@@ -256,6 +403,7 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
                             modifier = Modifier.weight(1f),
                             placeholder = { Text("Escreva uma mensagem...") },
                             maxLines = 3,
+                            enabled = !isGenerating && !isLoadingModel,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(
                                 onSend = {
@@ -265,6 +413,7 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
                             )
                         )
                         Button(
+                            enabled = !isGenerating && !isLoadingModel,
                             onClick = {
                                 val voiceIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                                     putExtra(
@@ -278,28 +427,22 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
                                     speechLauncher.launch(voiceIntent)
                                 } catch (_: Exception) {
                                     messages.add(
-                                        ChatMessage(
-                                            "O reconhecimento de voz não está disponível neste aparelho.",
-                                            false
-                                        )
+                                        ChatMessage("O reconhecimento de voz não está disponível neste aparelho.", false)
                                     )
                                     persistMessages()
                                 }
                             },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5142A8))
-                        ) {
-                            Text("Falar")
-                        }
+                        ) { Text("Falar") }
                         Button(
+                            enabled = !isGenerating && !isLoadingModel,
                             onClick = {
                                 sendMessage(draft)
                                 draft = ""
                             },
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
-                        ) {
-                            Text("Enviar")
-                        }
+                        ) { Text("Enviar") }
                     }
                 }
             }
@@ -308,25 +451,72 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xFF17152D), Color(0xFF0C1020))
-                        )
+                        Brush.verticalGradient(listOf(Color(0xFF17152D), Color(0xFF0C1020)))
                     )
                     .padding(innerPadding)
             ) {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp),
-                    contentPadding = PaddingValues(vertical = 16.dp),
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                    contentPadding = PaddingValues(vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF202944)),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(modelStatus, color = Color.White, fontSize = 13.sp)
+                                if (isLoadingModel || isGenerating) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.padding(end = 8.dp),
+                                            strokeWidth = 2.dp
+                                        )
+                                        Text(
+                                            if (isLoadingModel) "Preparando modelo..." else "Pensando no próprio aparelho...",
+                                            color = Color(0xFFDAD7FF),
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        enabled = !isLoadingModel && !isGenerating,
+                                        onClick = {
+                                            try {
+                                                context.startActivity(
+                                                    Intent(
+                                                        Intent.ACTION_VIEW,
+                                                        Uri.parse("https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF")
+                                                    )
+                                                )
+                                            } catch (_: Exception) {
+                                                messages.add(ChatMessage("Não consegui abrir a página do modelo.", false))
+                                                persistMessages()
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5142A8))
+                                    ) { Text("Baixar modelo") }
+                                    Button(
+                                        enabled = !isLoadingModel && !isGenerating,
+                                        onClick = { modelPicker.launch(arrayOf("*/*")) }
+                                    ) { Text("Importar GGUF") }
+                                }
+                                Text(
+                                    "Modelo recomendado: Qwen2.5 0.5B Instruct Q4_K_M (~491 MB). Baixe o arquivo GGUF, depois importe aqui.",
+                                    color = Color(0xFFB5BCD5),
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp
+                                )
+                            }
+                        }
+
                         Text(
-                            "Experimente um comando",
+                            "Comandos do aparelho",
                             color = Color(0xFFDAD7FF),
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(bottom = 2.dp)
+                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
@@ -342,31 +532,17 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5142A8))
                             ) { Text("Calcular") }
                         }
-                        Spacer(modifier = Modifier.padding(top = 2.dp))
-                        Text(
-                            "Também posso criar alarmes e temporizadores, abrir o discador e preparar mensagens SMS.",
-                            color = Color(0xFFB5BCD5),
-                            fontSize = 12.sp
-                        )
                     }
                     items(messages) { message ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = if (message.fromUser) {
-                                Arrangement.End
-                            } else {
-                                Arrangement.Start
-                            }
+                            horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start
                         ) {
                             Card(
                                 modifier = Modifier.widthIn(max = 320.dp),
                                 shape = RoundedCornerShape(18.dp),
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (message.fromUser) {
-                                        Color(0xFF5142A8)
-                                    } else {
-                                        Color(0xFF202944)
-                                    }
+                                    containerColor = if (message.fromUser) Color(0xFF5142A8) else Color(0xFF202944)
                                 )
                             ) {
                                 Text(
