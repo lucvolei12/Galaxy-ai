@@ -299,8 +299,7 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
     }
 
     LaunchedEffect(messages.size, isGenerating, isLoadingModel) {
-        val lastIndex = listState.layoutInfo.totalItemsCount - 1
-        if (lastIndex >= 0) listState.animateScrollToItem(lastIndex)
+        listState.animateScrollToItem(messages.size)
     }
 
     val sendMessage: (String) -> Unit = { raw ->
@@ -412,25 +411,6 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
         }
     }
 
-    if (showRemoveModelDialog) {
-        AlertDialog(
-            onDismissRequest = { showRemoveModelDialog = false },
-            title = { Text("Remover modelo?") },
-            text = {
-                Text("O arquivo GGUF será apagado do armazenamento privado. Para usar a IA local novamente, será necessário baixá-lo e importá-lo outra vez.")
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showRemoveModelDialog = false
-                    removeModelFile()
-                }) { Text("Remover") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRemoveModelDialog = false }) { Text("Cancelar") }
-            }
-        )
-    }
-
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Color(0xFFB7AAFF),
@@ -439,6 +419,25 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
             surface = Color(0xFF17152D)
         )
     ) {
+        if (showRemoveModelDialog) {
+            AlertDialog(
+                onDismissRequest = { showRemoveModelDialog = false },
+                title = { Text("Remover modelo?") },
+                text = {
+                    Text("O arquivo GGUF será apagado do armazenamento privado. Para usar a IA local novamente, será necessário baixá-lo e importá-lo outra vez.")
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showRemoveModelDialog = false
+                        removeModelFile()
+                    }) { Text("Remover") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showRemoveModelDialog = false }) { Text("Cancelar") }
+                }
+            )
+        }
+
         Scaffold(
             containerColor = Color(0xFF0C1020),
             topBar = {
