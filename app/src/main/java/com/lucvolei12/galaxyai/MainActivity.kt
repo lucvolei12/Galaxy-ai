@@ -163,6 +163,25 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
         }
     }
 
+    fun reloadSavedModel() {
+        if (!modelFile.exists() || isLoadingModel || isGenerating) return
+        scope.launch {
+            isLoadingModel = true
+            modelStatus = "Carregando modelo salvo..."
+            try {
+                loadedModel = Llama.loadModel(
+                    modelPath = modelFile.absolutePath,
+                    config = LlamaConfig(contextSize = 2048, threads = 3, gpuLayers = 0)
+                )
+                modelStatus = "IA local pronta • modelo carregado no aparelho"
+            } catch (_: Throwable) {
+                modelStatus = "Não foi possível carregar o modelo salvo. Confira a memória livre."
+            } finally {
+                isLoadingModel = false
+            }
+        }
+    }
+
     fun persistMessages() {
         val history = JSONArray()
         messages.takeLast(100).forEach { message ->
@@ -545,10 +564,19 @@ private fun GalaxyAiScreen(onSpeak: (String) -> Unit) {
                                         onClick = { modelPicker.launch(arrayOf("*/*")) }
                                     ) { Text("Importar GGUF") }
                                 }
-                                if (loadedModel != null) {
+                                if (loadedModel != null || modelFile.exists()) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TextButton(onClick = { unloadModel() }) {
-                                            Text("Descarregar da RAM")
+                                        if (loadedModel != null) {
+                                            TextButton(onClick = { unloadModel() }) {
+                                                Text("Descarregar da RAM")
+                                            }
+                                        } else {
+                                            TextButton(
+                                                enabled = !isLoadingModel && !isGenerating,
+                                                onClick = { reloadSavedModel() }
+                                            ) {
+                                                Text("Carregar modelo salvo")
+                                            }
                                         }
                                         TextButton(onClick = { showRemoveModelDialog = true }) {
                                             Text("Remover modelo")
